@@ -85,15 +85,28 @@ jobs:
         run: |
           IMAGE="ghcr.io/${{ github.repository }}:${IMAGE_TAG}"
 
-          PARAMETERS=$(jq -n --arg image "$IMAGE" '{
-            commands: [
-              "set -e",
-              ("sudo docker pull " + $image),
-              "sudo docker rm -f task-api || true",
-              ("sudo docker run -d --name task-api -p 8500:8000 " + $image),
-              "for i in $(seq 1 12); do if curl -fsS http://127.0.0.1:8500/; then echo API is ready; exit 0; fi; echo Waiting for API to start; sleep 5; done; echo API failed to become ready; exit 1"
+         
+            PARAMETERS=$(jq -n --arg image "$IMAGE" '{
+              commands: [
+                "set -e",
+                ("sudo docker pull " + $image),
+                "sudo docker rm -f task-api || true",
+                ("sudo docker run -d --name task-api -p 8500:8000 " + $image),
+                "for i in $(seq 1 12); do",
+                "if curl -fsS http://127.0.0.1:8500/; then",
+                "echo API is ready",
+                "exit 0",
+                "fi",
+                "echo Waiting for API to start",
+                "sleep 5",
+                "done",
+                "echo API failed to become ready",
+                "exit 1"
+              ]
+            }')
+ 
+ 
 
-          }')
 
           COMMAND_ID=$(aws ssm send-command \
             --document-name "AWS-RunShellScript" \
