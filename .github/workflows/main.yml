@@ -91,8 +91,8 @@ jobs:
               ("sudo docker pull " + $image),
               "sudo docker rm -f task-api || true",
               ("sudo docker run -d --name task-api -p 8500:8000 " + $image),
-              "for i in {1..12}; do if curl -fsS http://localhost:8500/; then echo API is ready; exit 0; fi; echo Waiting for API to start; sleep 5; done; echo API failed to become ready; exit 1"
-            ]
+              "for i in $(seq 1 12); do if curl -fsS http://127.0.0.1:8500/; then echo API is ready; exit 0; fi; echo Waiting for API to start; sleep 5; done; echo API failed to become ready; exit 1"
+
           }')
 
           COMMAND_ID=$(aws ssm send-command \
