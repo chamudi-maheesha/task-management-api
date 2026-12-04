@@ -9,8 +9,12 @@ tasks = []
 
 # Home endpoint
 @app.get("/")
-def home():
-    return {"message": "Welcome to Task Management API"}
+def read_root():
+    return {
+        "message": "Welcome to Task Management API",
+        "version": "2.0",
+        "deployment": "AWS EC2"
+    }
 
 
 # CREATE - Add a new task
