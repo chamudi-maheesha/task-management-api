@@ -62,3 +62,70 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:${{ github.sha }}
+
+  # JOB 2: Deploy to AWS EC2
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Deploy Docker image to EC2 using SSM
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          IMAGE="ghcr.io/${{ github.repository }}:${IMAGE_TAG}"
+
+          PARAMETERS=$(jq -n --arg image "$IMAGE" '{
+            commands: [
+              "set -e",
+              ("sudo docker pull " + $image),
+              "sudo docker rm -f task-api || true",
+              ("sudo docker run -d --name task-api -p 8500:8000 " + $image),
+              "curl -fsS http://localhost:8500/"
+            ]
+          }')
+
+          COMMAND_ID=$(aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --instance-ids "i-06f7cc805361e6fc7" \
+            --parameters "$PARAMETERS" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "Deployment command ID: $COMMAND_ID"
+
+          STATUS="Pending"
+
+          while [[ "$STATUS" == "Pending" || "$STATUS" == "InProgress" || "$STATUS" == "Delayed" ]]; do
+            sleep 5
+
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "i-06f7cc805361e6fc7" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+
+            echo "Deployment status: $STATUS"
+          done
+
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "i-06f7cc805361e6fc7" \
+            --query "{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}" \
+            --output json
+
+          if [[ "$STATUS" != "Success" ]]; then
+            echo "Deployment failed!"
+            exit 1
+          fi
+
+          echo "Deployment completed successfully!"    
